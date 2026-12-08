@@ -1,14 +1,22 @@
 from __future__ import annotations
 
+import json
+from datetime import datetime, timedelta
 from unittest.mock import patch
+from zoneinfo import ZoneInfo
 
 import pytest
 import voluptuous as vol
+from freezegun.api import FrozenDateTimeFactory
 from homeassistant import config_entries
 from homeassistant.const import CONF_URL
 from homeassistant.core import HomeAssistant
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    async_fire_time_changed,
+)
 from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
+from pytest_homeassistant_custom_component.typing import WebSocketGenerator
 
 from custom_components.yahoo_jp_weather import CONFIG_SCHEMA, async_migrate_entry
 from custom_components.yahoo_jp_weather.const import (
@@ -81,6 +89,61 @@ async def test_setup_and_unload_use_config_entry_runtime_data(
     assert await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()
     assert getattr(entry, "runtime_data", None) is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.freeze_time("2026-07-22 03:59:55+00:00")
+async def test_hourly_subscribers_advance_at_the_hour_without_fetching_yahoo(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    hass_ws_client: WebSocketGenerator,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    before = datetime.now(ZoneInfo("Asia/Tokyo"))
+    after = before + timedelta(seconds=5)
+    payload = json.loads(weather_api_json(now=before))
+    slots = payload["ResultSet"]["Result"][0]["Day"][0]["Hour"]
+    slots.append({**slots[0], "Time": after.isoformat()})
+    aioclient_mock.get(API_URL, json=payload)
+
+    entry = make_entry(version=2)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    entity_id = hass.states.async_all("weather")[0].entity_id
+    request = {
+        "id": 1,
+        "type": "weather/subscribe_forecast",
+        "entity_id": entity_id,
+        "forecast_type": "hourly",
+    }
+    open_dashboard = await hass_ws_client(hass)
+    await open_dashboard.send_json(request)
+    assert (await open_dashboard.receive_json())["success"]
+    initial = (await open_dashboard.receive_json())["event"]["forecast"]
+    assert [item["datetime"] for item in initial] == [
+        slots[0]["Time"],
+        after.isoformat(),
+    ]
+
+    freezer.move_to(after)
+    async_fire_time_changed(hass, after)
+    await hass.async_block_till_done()
+    await open_dashboard.send_json({"id": 2, "type": "ping"})
+    message = await open_dashboard.receive_json()
+    assert message["type"] == "event"
+    updated = message["event"]["forecast"]
+    assert [item["datetime"] for item in updated] == [after.isoformat()]
+    assert len(aioclient_mock.mock_calls) == 1
+
+    new_dashboard = await hass_ws_client(hass)
+    await new_dashboard.send_json(request)
+    assert (await new_dashboard.receive_json())["success"]
+    assert (await new_dashboard.receive_json())["event"]["forecast"] == updated
+
+    await open_dashboard.close()
+    await new_dashboard.close()
+    assert await hass.config_entries.async_unload(entry.entry_id)
 
 
 @pytest.mark.asyncio
