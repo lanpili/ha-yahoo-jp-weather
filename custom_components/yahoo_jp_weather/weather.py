@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.components.weather import (
@@ -18,6 +19,7 @@ from homeassistant.const import (
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.helpers.event import async_track_utc_time_change
 from homeassistant.util import dt as dt_util
 
 from .adapter import daily_forecasts_for_ha, hourly_forecasts_for_ha
@@ -66,6 +68,18 @@ class YahooJapanWeatherEntity(
             configuration_url=entry.data[CONF_URL],
         )
 
+    async def async_added_to_hass(self) -> None:
+        """Update open dashboards when the current forecast hour changes."""
+        await super().async_added_to_hass()
+        self.async_on_remove(
+            async_track_utc_time_change(
+                self.hass, self._async_hour_changed, minute=0, second=0
+            )
+        )
+
+    async def _async_hour_changed(self, _now: datetime) -> None:
+        await self.async_update_listeners(("hourly",))
+
     @property
     def condition(self) -> str | None:
         return self.coordinator.data.current.condition
@@ -95,7 +109,9 @@ class YahooJapanWeatherEntity(
 
     @callback
     def _async_forecast_hourly(self) -> list[Forecast] | None:
-        return hourly_forecasts_for_ha(self.coordinator.data.hourly, now=dt_util.now())
+        return hourly_forecasts_for_ha(
+            self.coordinator.data.hourly, now=dt_util.utcnow()
+        )
 
     @callback
     def _async_forecast_daily(self) -> list[Forecast] | None:
