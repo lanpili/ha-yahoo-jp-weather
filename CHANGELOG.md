@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.1
+
+- Advance hourly forecasts on open Home Assistant dashboards at the top of each hour without fetching Yahoo again.
+
 ## 1.4.0
 
 - Use Yahoo's one-hour App forecast feed for true hourly weather data.
