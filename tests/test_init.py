@@ -103,7 +103,7 @@ async def test_hourly_subscribers_advance_at_the_hour_without_fetching_yahoo(
     after = before + timedelta(seconds=5)
     payload = json.loads(weather_api_json(now=before))
     slots = payload["ResultSet"]["Result"][0]["Day"][0]["Hour"]
-    slots.append({**slots[0], "Time": after.isoformat()})
+    slots.append({**slots[0], "Time": after.isoformat(), "Temp": "21"})
     aioclient_mock.get(API_URL, json=payload)
 
     entry = make_entry(version=2)
@@ -111,6 +111,7 @@ async def test_hourly_subscribers_advance_at_the_hour_without_fetching_yahoo(
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     entity_id = hass.states.async_all("weather")[0].entity_id
+    assert hass.states.get(entity_id).attributes["temperature"] == 28
     request = {
         "id": 1,
         "type": "weather/subscribe_forecast",
@@ -135,6 +136,7 @@ async def test_hourly_subscribers_advance_at_the_hour_without_fetching_yahoo(
     updated = message["event"]["forecast"]
     assert [item["datetime"] for item in updated] == [after.isoformat()]
     assert len(aioclient_mock.mock_calls) == 1
+    assert hass.states.get(entity_id).attributes["temperature"] == 21
 
     new_dashboard = await hass_ws_client(hass)
     await new_dashboard.send_json(request)

@@ -1,4 +1,4 @@
-// Yahoo! Japan Weather optional dashboard enhancement v2.3.0
+// Yahoo! Japan Weather optional dashboard enhancement v2.3.1
 const YAHOO_DEFAULT_LANGUAGE = "zh";
 const YAHOO_LANGUAGE_PACKS = new Map();
 const YAHOO_LANGUAGE_LOADS = new Map();
@@ -489,7 +489,8 @@ function reorderNativeWeatherTabs(roots = collectYahooWeatherRoots()) {
     )];
     const daily = tabs.find((tab) => yahooTabKind(tab) === "daily");
     const hourly = tabs.find((tab) => yahooTabKind(tab) === "hourly");
-    if (!daily || !hourly || daily.parentElement !== hourly.parentElement) continue;
+    const tabGroup = daily?.parentElement;
+    if (!daily || !hourly || !tabGroup || tabGroup !== hourly.parentElement) continue;
 
     let node = daily;
     let weatherDialog = null;
@@ -504,7 +505,7 @@ function reorderNativeWeatherTabs(roots = collectYahooWeatherRoots()) {
     const dailyBeforeHourly = Boolean(
       daily.compareDocumentPosition(hourly) & Node.DOCUMENT_POSITION_FOLLOWING
     );
-    if (dailyBeforeHourly) daily.parentElement.insertBefore(hourly, daily);
+    if (dailyBeforeHourly) tabGroup.insertBefore(hourly, daily);
 
     const translatedTabs = currentYahooTranslation();
     for (const [tab, label] of [
@@ -517,7 +518,6 @@ function reorderNativeWeatherTabs(roots = collectYahooWeatherRoots()) {
       if (tab.textContent !== label) tab.textContent = label;
     }
 
-    const tabGroup = daily.parentElement;
     tabGroup.style.position = "relative";
     tabGroup.style.zIndex = "5";
     for (const tab of [hourly, daily]) {
@@ -1170,16 +1170,71 @@ function enhanceDashboardWeatherCards(roots = collectYahooWeatherRoots()) {
   }
 }
 
-if (!window.__yahooWeatherTabOrderTimer) {
-  window.__yahooWeatherTabOrderTimer = window.setInterval(
-    () => {
-      const roots = collectYahooWeatherRoots();
+const yahooWeatherTargets = "hui-weather-forecast-card, more-info-weather";
+
+function yahooWeatherChanged(record) {
+  let target = record.target;
+  while (target) {
+    if (target.closest?.(yahooWeatherTargets)) return true;
+    target = target.getRootNode().host;
+  }
+
+  // A dashboard or dialog can bring in new shadow roots when it mounts.
+  return [...record.addedNodes, ...record.removedNodes].some((node) =>
+    node.nodeType === Node.ELEMENT_NODE &&
+      (node.localName.includes("-") || node.querySelector("*"))
+  );
+}
+
+if (!window.__yahooWeatherDashboardObserver) {
+  let frame = null;
+  let resizeTargets = new Set();
+  const trackedLitTargets = new WeakSet();
+
+  const requestRefresh = () => {
+    if (frame === null) frame = window.requestAnimationFrame(refresh);
+  };
+
+  const resizeObserver = new ResizeObserver(requestRefresh);
+  const observer = new MutationObserver((records) => {
+    if (records.some(yahooWeatherChanged)) requestRefresh();
+  });
+
+  function refresh() {
+    frame = null;
+    const roots = collectYahooWeatherRoots();
+    // Ignore the mutations made by the enhancement itself.
+    observer.disconnect();
+    try {
+      const targets = new Set(
+        roots.flatMap((root) => [...root.querySelectorAll(yahooWeatherTargets)])
+      );
+      for (const target of resizeTargets) {
+        if (!targets.has(target)) resizeObserver.unobserve(target);
+      }
+      for (const target of targets) {
+        if (!resizeTargets.has(target)) resizeObserver.observe(target);
+        if (target.addController && !trackedLitTargets.has(target)) {
+          // A forecast can change without altering Home Assistant's own markup.
+          target.addController({ hostUpdated: requestRefresh });
+          trackedLitTargets.add(target);
+        }
+      }
+      resizeTargets = targets;
       reorderNativeWeatherTabs(roots);
       addNativeWeatherProbabilities(roots);
       enhanceDashboardWeatherCards(roots);
-    },
-    250
-  );
+    } finally {
+      for (const root of roots) {
+        observer.observe(root, { childList: true, subtree: true, characterData: true });
+      }
+    }
+  }
+
+  window.__yahooWeatherDashboardObserver = observer;
+  window.addEventListener(YAHOO_LANGUAGE_EVENT, requestRefresh);
+  window.addEventListener("hass-more-info", requestRefresh, true);
+  requestRefresh();
 }
 
 window.customCards = window.customCards || [];

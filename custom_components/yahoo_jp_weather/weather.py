@@ -23,8 +23,10 @@ from homeassistant.helpers.event import async_track_utc_time_change
 from homeassistant.util import dt as dt_util
 
 from .adapter import daily_forecasts_for_ha, hourly_forecasts_for_ha
+from .api_parser import current_hourly_forecast
 from .const import CONF_ENTITY_UNIQUE_ID, DOMAIN
 from .coordinator import YahooJapanWeatherCoordinator
+from .parser import HourlyForecast
 
 if TYPE_CHECKING:
     from . import YahooConfigEntry
@@ -78,27 +80,34 @@ class YahooJapanWeatherEntity(
         )
 
     async def _async_hour_changed(self, _now: datetime) -> None:
+        self.async_write_ha_state()
         await self.async_update_listeners(("hourly",))
 
     @property
+    def _current_forecast(self) -> HourlyForecast:
+        return current_hourly_forecast(
+            self.coordinator.data.hourly, now=dt_util.utcnow()
+        )
+
+    @property
     def condition(self) -> str | None:
-        return self.coordinator.data.current.condition
+        return self._current_forecast.condition
 
     @property
     def native_temperature(self) -> float | None:
-        return self.coordinator.data.current.temperature
+        return self._current_forecast.temperature
 
     @property
     def humidity(self) -> float | None:
-        return self.coordinator.data.current.humidity
+        return self._current_forecast.humidity
 
     @property
     def native_wind_speed(self) -> float | None:
-        return self.coordinator.data.current.wind_speed
+        return self._current_forecast.wind_speed
 
     @property
     def wind_bearing(self) -> float | None:
-        return self.coordinator.data.current.wind_bearing
+        return self._current_forecast.wind_bearing
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:

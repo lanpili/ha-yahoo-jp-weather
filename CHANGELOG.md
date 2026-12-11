@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.2
+
+- Assign independent entity identifiers to new locations so a previously configured municipality can be added again after moving an existing entry. Existing weather entity IDs are preserved.
+- Validate the Yahoo App forecast before saving a new or changed location.
+- Advance current weather and the hourly forecast together at the top of the hour using cached data.
+- Update the optional dashboard enhancement to v2.3.1. Refresh in response to dashboard, dialog, and layout changes instead of polling the entire page.
+- Make the GitHub release workflow safe to rerun when a release or some of its assets already exist.
+
 ## 1.4.1
 
 - Advance hourly forecasts on open Home Assistant dashboards at the top of each hour without fetching Yahoo again.

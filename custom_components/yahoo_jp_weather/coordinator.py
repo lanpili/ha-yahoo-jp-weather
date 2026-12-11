@@ -22,6 +22,59 @@ from .regions import parse_location_url, validate_municipality_url
 LOGGER = logging.getLogger(__name__)
 
 
+class YahooWeatherError(Exception):
+    """A Yahoo App request failed, with a category for diagnostics."""
+
+    def __init__(self, category: str, message: str) -> None:
+        super().__init__(message)
+        self.category = category
+
+
+def weather_api_url(municipality: str) -> str:
+    """Build the Yahoo App forecast URL for a municipality."""
+    query = urlencode(
+        {
+            "date": "week",
+            "hours": "onehourand3",
+            "jis": municipality,
+            "output": "json",
+            "precipdecimal": "1",
+            "v": "2",
+        }
+    )
+    return f"{APP_API_URL}?{query}"
+
+
+async def async_fetch_weather(hass: HomeAssistant, url: str) -> WeatherData:
+    """Fetch and validate the same forecast during setup and updates."""
+    session = async_get_clientsession(hass)
+    try:
+        async with session.get(
+            url,
+            headers={"User-Agent": APP_API_USER_AGENT},
+            timeout=aiohttp.ClientTimeout(total=20),
+            allow_redirects=False,
+        ) as response:
+            if 300 <= response.status < 400:
+                raise YahooWeatherError(
+                    "redirect", "Yahoo weather redirect was rejected"
+                )
+            if response.status != 200:
+                raise YahooWeatherError(
+                    f"http_{response.status}", f"Yahoo returned HTTP {response.status}"
+                )
+            payload = await response.text(encoding="utf-8")
+        return parse_weather_api(payload)
+    except TimeoutError as err:
+        raise YahooWeatherError("timeout", "Yahoo weather request timed out") from err
+    except aiohttp.ClientError as err:
+        raise YahooWeatherError(
+            "network", f"Yahoo weather request failed: {err}"
+        ) from err
+    except ValueError as err:
+        raise YahooWeatherError("parse", f"Invalid Yahoo weather data: {err}") from err
+
+
 class YahooJapanWeatherCoordinator(DataUpdateCoordinator[WeatherData]):
     """Fetch and parse Yahoo! Japan weather."""
 
@@ -37,46 +90,16 @@ class YahooJapanWeatherCoordinator(DataUpdateCoordinator[WeatherData]):
         location = parse_location_url(self.url)
         if location is None:
             raise ValueError("Yahoo municipality code was not found")
-        query = urlencode(
-            {
-                "date": "week",
-                "hours": "onehourand3",
-                "jis": location[2],
-                "output": "json",
-                "precipdecimal": "1",
-                "v": "2",
-            }
-        )
-        self.api_url = f"{APP_API_URL}?{query}"
+        self.api_url = weather_api_url(location[2])
         self.last_error_category: str | None = None
         self.last_successful_update: datetime | None = None
 
     async def _async_update_data(self) -> WeatherData:
-        session = async_get_clientsession(self.hass)
         try:
-            async with session.get(
-                self.api_url,
-                headers={"User-Agent": APP_API_USER_AGENT},
-                timeout=aiohttp.ClientTimeout(total=20),
-                allow_redirects=False,
-            ) as response:
-                if 300 <= response.status < 400:
-                    self.last_error_category = "redirect"
-                    raise UpdateFailed("Yahoo weather redirect was rejected")
-                if response.status != 200:
-                    self.last_error_category = f"http_{response.status}"
-                    raise UpdateFailed(f"Yahoo returned HTTP {response.status}")
-                payload = await response.text(encoding="utf-8")
-            data = parse_weather_api(payload)
-        except TimeoutError as err:
-            self.last_error_category = "timeout"
-            raise UpdateFailed(f"Unable to update Yahoo weather: {err}") from err
-        except aiohttp.ClientError as err:
-            self.last_error_category = "network"
-            raise UpdateFailed(f"Unable to update Yahoo weather: {err}") from err
-        except ValueError as err:
-            self.last_error_category = "parse"
-            raise UpdateFailed(f"Unable to update Yahoo weather: {err}") from err
+            data = await async_fetch_weather(self.hass, self.api_url)
+        except YahooWeatherError as err:
+            self.last_error_category = err.category
+            raise UpdateFailed(str(err)) from err
         self.last_error_category = None
         self.last_successful_update = dt_util.now()
         return data

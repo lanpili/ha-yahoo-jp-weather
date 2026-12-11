@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from uuid import UUID
+
 import pytest
 from homeassistant import config_entries
 from homeassistant.const import CONF_URL
@@ -17,7 +19,8 @@ from custom_components.yahoo_jp_weather.const import (
     CONF_NAME,
     DOMAIN,
 )
-from tests.helpers import weather_html
+from custom_components.yahoo_jp_weather.coordinator import weather_api_url
+from tests.helpers import weather_api_json
 
 OLD_URL = "https://weather.yahoo.co.jp/weather/jp/13/4410/13123.html"
 NEW_URL = "https://weather.yahoo.co.jp/weather/jp/13/4410/13101.html"
@@ -25,7 +28,11 @@ PREFECTURE_URL = "https://weather.yahoo.co.jp/weather/jp/13/"
 AREA_URL = "https://weather.yahoo.co.jp/weather/jp/13/4410.html"
 
 PREFECTURE_HTML = '<a href="/weather/jp/13/4410.html">東京地方</a>'
-AREA_HTML = '<a href="/weather/jp/13/4410/13101.html">千代田区</a>'
+AREA_HTML = (
+    '<a href="/weather/jp/13/4410/13101.html">千代田区</a>'
+    '<a href="/weather/jp/13/4410/13123.html">江戸川区</a>'
+)
+NEW_API_URL = weather_api_url("13101")
 
 
 def make_entry() -> MockConfigEntry:
@@ -84,14 +91,14 @@ async def start_reconfigure(
 
 
 @pytest.mark.asyncio
-async def test_reconfigure_rejects_invalid_weather_page_atomically(
+async def test_reconfigure_rejects_invalid_app_forecast_atomically(
     hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
 ) -> None:
     entry = make_entry()
     entry.add_to_hass(hass)
     original_data = dict(entry.data)
     result = await start_reconfigure(hass, aioclient_mock, entry)
-    aioclient_mock.get(NEW_URL, text="<html>not a weather page</html>")
+    aioclient_mock.get(NEW_API_URL, text="<html>not a forecast</html>")
 
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {CONF_MUNICIPALITY: "13101"}
@@ -112,7 +119,7 @@ async def test_reconfigure_validates_then_preserves_entity_unique_id(
     entry = make_entry()
     entry.add_to_hass(hass)
     result = await start_reconfigure(hass, aioclient_mock, entry)
-    aioclient_mock.get(NEW_URL, text=weather_html(area="千代田区"))
+    aioclient_mock.get(NEW_API_URL, text=weather_api_json(area="千代田区"))
 
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {CONF_MUNICIPALITY: "13101"}
@@ -134,7 +141,7 @@ async def test_user_flow_validates_and_creates_entry(
     hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
 ) -> None:
     result = await start_user(hass, aioclient_mock)
-    aioclient_mock.get(NEW_URL, text=weather_html(area="千代田区"))
+    aioclient_mock.get(NEW_API_URL, text=weather_api_json(area="千代田区"))
 
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {CONF_MUNICIPALITY: "13101"}
@@ -143,7 +150,7 @@ async def test_user_flow_validates_and_creates_entry(
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == "千代田区"
     assert result["data"][CONF_URL] == NEW_URL
-    assert result["data"][CONF_ENTITY_UNIQUE_ID] == "13101"
+    assert UUID(result["data"][CONF_ENTITY_UNIQUE_ID]).version == 4
 
 
 @pytest.mark.asyncio
@@ -163,7 +170,7 @@ async def test_user_flow_aborts_duplicate_location(
     )
     duplicate.add_to_hass(hass)
     result = await start_user(hass, aioclient_mock)
-    aioclient_mock.get(NEW_URL, text=weather_html(area="千代田区"))
+    aioclient_mock.get(NEW_API_URL, text=weather_api_json(area="千代田区"))
 
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {CONF_MUNICIPALITY: "13101"}
@@ -188,3 +195,32 @@ async def test_user_flow_reports_connection_failure(
 
     assert result["type"] is FlowResultType.FORM
     assert result["errors"] == {"base": "cannot_connect"}
+
+
+@pytest.mark.asyncio
+async def test_reconfigure_then_add_original_location(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
+) -> None:
+    old_entry = make_entry()
+    old_entry.add_to_hass(hass)
+    result = await start_reconfigure(hass, aioclient_mock, old_entry)
+    aioclient_mock.get(NEW_API_URL, text=weather_api_json(area="千代田区"))
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_MUNICIPALITY: "13101"}
+    )
+    assert result["reason"] == "reconfigure_successful"
+    await hass.async_block_till_done()
+
+    aioclient_mock.clear_requests()
+    result = await start_user(hass, aioclient_mock)
+    aioclient_mock.get(weather_api_url("13123"), text=weather_api_json())
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_MUNICIPALITY: "13123"}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"][CONF_URL] == OLD_URL
+    assert old_entry.data[CONF_ENTITY_UNIQUE_ID] == "13123"
+    assert (
+        result["data"][CONF_ENTITY_UNIQUE_ID] != old_entry.data[CONF_ENTITY_UNIQUE_ID]
+    )
+    await hass.async_block_till_done()

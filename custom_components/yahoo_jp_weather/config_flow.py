@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from typing import Any
+from uuid import uuid4
 
 import aiohttp
 import voluptuous as vol
@@ -24,7 +25,7 @@ from .const import (
     DOMAIN,
     USER_AGENT,
 )
-from .parser import parse_weather_html
+from .coordinator import YahooWeatherError, async_fetch_weather, weather_api_url
 from .regions import (
     BASE_URL,
     PREFECTURES,
@@ -197,12 +198,11 @@ class YahooJapanWeatherConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if user_input is not None and self._municipalities:
             location = self._municipalities[user_input[CONF_MUNICIPALITY]]
             try:
-                html = await self._async_fetch_html(location.url)
-                parse_weather_html(html)
-            except aiohttp.ClientError, TimeoutError:
-                errors["base"] = "cannot_connect"
-            except ValueError:
-                errors["base"] = "invalid_weather"
+                await async_fetch_weather(self.hass, weather_api_url(location.code))
+            except YahooWeatherError as err:
+                errors["base"] = (
+                    "invalid_weather" if err.category == "parse" else "cannot_connect"
+                )
             if errors:
                 return self.async_show_form(
                     step_id="municipality",
@@ -250,7 +250,7 @@ class YahooJapanWeatherConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 return self.async_create_entry(
                     title=location.name,
                     data={
-                        CONF_ENTITY_UNIQUE_ID: location.code,
+                        CONF_ENTITY_UNIQUE_ID: uuid4().hex,
                         CONF_NAME: location.name,
                         CONF_URL: location.url,
                     },
@@ -279,5 +279,5 @@ class YahooJapanWeatherConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         self._abort_if_unique_id_configured()
         return self.async_create_entry(
             title=user_input[CONF_NAME],
-            data={**user_input, CONF_ENTITY_UNIQUE_ID: unique_id},
+            data={**user_input, CONF_ENTITY_UNIQUE_ID: uuid4().hex},
         )

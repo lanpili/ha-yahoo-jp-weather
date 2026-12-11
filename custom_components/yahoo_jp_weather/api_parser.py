@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from bisect import bisect_right
 from datetime import datetime, time, timedelta
 from typing import Any
 
@@ -64,6 +65,16 @@ def _aware_datetime(value: Any, name: str) -> datetime:
     if result.tzinfo is None or result.utcoffset() is None:
         raise ValueError(f"Yahoo App {name} is missing timezone information")
     return result.astimezone(JST)
+
+
+def current_hourly_forecast(
+    forecasts: list[HourlyForecast], *, now: datetime
+) -> HourlyForecast:
+    """Select the latest started slot from a nonempty, ordered forecast."""
+    index = bisect_right(
+        forecasts, now, key=lambda slot: datetime.fromisoformat(slot.datetime)
+    )
+    return forecasts[max(0, index - 1)]
 
 
 def parse_weather_api(payload: str, *, now: datetime | None = None) -> WeatherData:
@@ -177,13 +188,10 @@ def parse_weather_api(payload: str, *, now: datetime | None = None) -> WeatherDa
         for item in hourly
     ):
         raise ValueError("Yahoo App hourly forecast slots are expired")
-    past = [item for item in hourly if datetime.fromisoformat(item.datetime) <= now_jst]
-    current = past[-1] if past else hourly[0]
-
     return WeatherData(
         area_name=str(result.get("JisName") or "Yahoo! Japan"),
         published_at=published.isoformat(),
-        current=current,
+        current=current_hourly_forecast(hourly, now=now_jst),
         hourly=hourly,
         daily=daily,
     )
