@@ -8,6 +8,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   validate:
     permissions:
@@ -37,10 +41,37 @@ jobs:
         run: |
           python -c 'import shutil; shutil.make_archive("yahoo_jp_weather", "zip", "custom_components/yahoo_jp_weather")'
           sha256sum yahoo_jp_weather.zip > yahoo_jp_weather.zip.sha256
-      - name: Create GitHub release
+      - name: Publish or verify GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
-          gh release create "$TAG" yahoo_jp_weather.zip yahoo_jp_weather.zip.sha256 \
-            --generate-notes --verify-tag
+          if ! gh release view "$TAG" --json isDraft,assets > release.json; then
+            gh release create "$TAG" yahoo_jp_weather.zip yahoo_jp_weather.zip.sha256 \
+              --generate-notes --verify-tag
+            exit 0
+          fi
+
+          # Preserve published files. A rebuilt ZIP can differ in timestamps.
+          mkdir existing
+          for file in yahoo_jp_weather.zip yahoo_jp_weather.zip.sha256; do
+            if jq -e --arg file "$file" 'any(.assets[]; .name == $file)' release.json > /dev/null; then
+              gh release download "$TAG" --dir existing --pattern "$file"
+            fi
+          done
+          if [ -f existing/yahoo_jp_weather.zip ]; then
+            cp existing/yahoo_jp_weather.zip yahoo_jp_weather.zip
+          fi
+          if [ -f existing/yahoo_jp_weather.zip.sha256 ]; then
+            sha256sum --check existing/yahoo_jp_weather.zip.sha256
+          else
+            sha256sum yahoo_jp_weather.zip > yahoo_jp_weather.zip.sha256
+          fi
+          for file in yahoo_jp_weather.zip yahoo_jp_weather.zip.sha256; do
+            if [ ! -f "existing/$file" ]; then
+              gh release upload "$TAG" "$file"
+            fi
+          done
+          if jq --exit-status .isDraft release.json > /dev/null; then
+            gh release edit "$TAG" --draft=false
+          fi
