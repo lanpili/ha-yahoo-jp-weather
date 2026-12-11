@@ -5,7 +5,10 @@ import pytest
 
 from scripts.validate_dashboard_i18n import LanguagePackError, validate_directory
 
-LANGUAGE_PACKS = Path(__file__).parents[1] / "dashboard/yahoo-weather-card-i18n"
+LANGUAGE_PACKS = (
+    Path(__file__).parents[1]
+    / "custom_components/yahoo_jp_weather/dashboard/yahoo-weather-card-i18n"
+)
 
 
 def test_repository_language_packs_are_valid() -> None:

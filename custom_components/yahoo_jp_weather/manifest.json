@@ -3,10 +3,11 @@
   "name": "Yahoo! Japan Weather",
   "codeowners": ["@lanpili"],
   "config_flow": true,
+  "dependencies": ["http"],
   "documentation": "https://github.com/lanpili/ha-yahoo-jp-weather",
   "integration_type": "service",
   "iot_class": "cloud_polling",
   "issue_tracker": "https://github.com/lanpili/ha-yahoo-jp-weather/issues",
   "requirements": [],
-  "version": "1.4.2"
+  "version": "1.4.3"
 }

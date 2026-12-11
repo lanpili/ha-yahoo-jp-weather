@@ -53,21 +53,16 @@ Then restart Home Assistant.
 
 ### Optional adaptive dashboard enhancement
 
-The integration works with Home Assistant's standard weather cards without this optional file. To add height-aware hourly details to a standard `weather-forecast` card:
+The JavaScript module and language packs are included in the HACS and manual installations. To enable the optional enhancement:
 
-1. Copy [`dashboard/yahoo-weather-card.js`](dashboard/yahoo-weather-card.js) to:
+1. After installing or updating the integration and restarting Home Assistant, open **Settings → Dashboards → ⋮ → Resources**.
+2. Edit the existing `/local/yahoo-weather-card.js` resource if you previously copied it into `www`. For a new installation, add a resource. Use **JavaScript module** and set the URL to:
    ```text
-   /config/www/yahoo-weather-card.js
+   /yahoo_jp_weather/dashboard/yahoo-weather-card.js
    ```
-2. Copy the complete [`dashboard/yahoo-weather-card-i18n`](dashboard/yahoo-weather-card-i18n) directory to:
-   ```text
-   /config/www/yahoo-weather-card-i18n/
-   ```
-3. Add a JavaScript module resource in **Settings → Dashboards → Resources**:
-   ```text
-   /local/yahoo-weather-card.js?v=2.3.1
-   ```
-4. Reload the frontend or fully restart the Home Assistant app.
+3. Reload the dashboard or reopen the Home Assistant app.
+
+Once set, this URL stays the same when you update the integration.
 
 Continue using the standard weather forecast card. The resource recognizes Yahoo weather entities by their attribution and adapts hourly content to the section-grid height:
 
@@ -76,7 +71,7 @@ Continue using the standard weather forecast card. The resource recognizes Yahoo
 - 5 rows: adds precipitation amount and humidity
 - 6 or more rows: adds Yahoo-style wind direction, arrow, and speed
 
-At least six hourly columns remain visible on a 390 px-wide mobile layout. Chinese, Japanese, and English use the same layout and automatically follow Home Assistant's active interface language. Tapping any non-dragged part of the card opens weather details; horizontal forecast dragging remains available. This optional enhancement relies on Home Assistant frontend internals and may require an update after a frontend redesign. HACS installs the integration only; it does not install this optional dashboard resource.
+At least six hourly columns remain visible on a 390 px-wide mobile layout. Chinese, Japanese, and English use the same layout and automatically follow Home Assistant's active interface language. Tapping any non-dragged part of the card opens weather details; horizontal forecast dragging remains available. This optional enhancement relies on Home Assistant frontend internals and may require an update after a frontend redesign.
 
 Translations are independent JSON language packs. To add a language, copy `en.json`, translate every value, include Home Assistant's native hourly/daily labels in `tabAliases`, keep exactly 16 compass directions, and save it as the lowercase base language code such as `fr.json`. The main JavaScript does not need to be changed.
 
