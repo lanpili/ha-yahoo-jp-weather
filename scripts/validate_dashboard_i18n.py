@@ -136,7 +136,8 @@ def main() -> int:
         "directory",
         nargs="?",
         type=Path,
-        default=Path(__file__).parents[1] / "dashboard/yahoo-weather-card-i18n",
+        default=Path(__file__).parents[1]
+        / "custom_components/yahoo_jp_weather/dashboard/yahoo-weather-card-i18n",
     )
     args = parser.parse_args()
     languages = validate_directory(args.directory)

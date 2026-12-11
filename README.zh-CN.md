@@ -53,21 +53,16 @@ custom_components/yahoo_jp_weather
 
 ### 可选的自适应仪表板增强
 
-不安装此文件也不影响集成本体和 HA 标准天气卡。若希望标准 `weather-forecast` 卡根据高度显示逐小时详情：
+HACS 安装包和手动安装包都包含脚本及语言包。启用可选增强的步骤如下。
 
-1. 将 [`dashboard/yahoo-weather-card.js`](dashboard/yahoo-weather-card.js) 复制到：
+1. 安装或更新集成并重启 Home Assistant，然后打开 **设置 → 仪表板 → 右上角 ⋮ → 资源**。
+2. 已经使用增强功能的用户，编辑现有的 `/local/yahoo-weather-card.js` 资源。首次启用时添加一条资源。类型选择 **JavaScript 模块**，地址填写：
    ```text
-   /config/www/yahoo-weather-card.js
+   /yahoo_jp_weather/dashboard/yahoo-weather-card.js
    ```
-2. 将整个 [`dashboard/yahoo-weather-card-i18n`](dashboard/yahoo-weather-card-i18n) 目录复制到：
-   ```text
-   /config/www/yahoo-weather-card-i18n/
-   ```
-3. 在“**设置 → 仪表板 → 资源**”中添加 JavaScript 模块资源：
-   ```text
-   /local/yahoo-weather-card.js?v=2.3.1
-   ```
-4. 重新加载前端，或彻底退出并重新打开 Home Assistant App。
+3. 刷新仪表板，或彻底退出并重新打开 Home Assistant App。
+
+这个地址设置一次即可，后续脚本和语言包会随集成一起更新。
 
 继续使用 HA 原生天气预报卡即可。该资源会根据 Yahoo 实体的署名自动识别，并按照分区网格高度显示：
 
@@ -76,7 +71,7 @@ custom_components/yahoo_jp_weather
 - 5 格：增加降水量、湿度
 - 6 格及以上：增加 Yahoo 风向箭头、风向和风速
 
-在 390px 宽的手机布局中至少完整显示 6 个小时。中文、日文和英文保持相同布局，并自动跟随 Home Assistant 当前界面语言切换。轻点卡片任意非拖动区域均可打开天气详情，同时保留横向拖动预报。此可选增强依赖 HA 前端内部结构，HA 大幅改版后可能需要更新。HACS 只安装集成本体，不会自动安装这个可选仪表板资源。
+在 390px 宽的手机布局中至少完整显示 6 个小时。中文、日文和英文保持相同布局，并自动跟随 Home Assistant 当前界面语言切换。轻点卡片任意非拖动区域均可打开天气详情，同时保留横向拖动预报。此可选增强依赖 HA 前端内部结构，HA 大幅改版后可能需要更新。
 
 翻译使用独立JSON语言包。增加语言时只需复制`en.json`，翻译全部值，在`tabAliases`中填写HA原生的小时/每日标签，保留16个风向，并以小写基础语言代码命名（例如`fr.json`）。无需修改主JavaScript程序。
 

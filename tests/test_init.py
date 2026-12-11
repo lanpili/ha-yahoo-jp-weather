@@ -11,12 +11,16 @@ from freezegun.api import FrozenDateTimeFactory
 from homeassistant import config_entries
 from homeassistant.const import CONF_URL
 from homeassistant.core import HomeAssistant
+from homeassistant.setup import async_setup_component
 from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
     async_fire_time_changed,
 )
 from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
-from pytest_homeassistant_custom_component.typing import WebSocketGenerator
+from pytest_homeassistant_custom_component.typing import (
+    ClientSessionGenerator,
+    WebSocketGenerator,
+)
 
 from custom_components.yahoo_jp_weather import CONFIG_SCHEMA, async_migrate_entry
 from custom_components.yahoo_jp_weather.const import (
@@ -28,6 +32,7 @@ from custom_components.yahoo_jp_weather.coordinator import YahooJapanWeatherCoor
 from custom_components.yahoo_jp_weather.diagnostics import (
     async_get_config_entry_diagnostics,
 )
+from custom_components.yahoo_jp_weather.frontend import DASHBOARD_URL
 from tests.helpers import weather_api_json
 
 URL = "https://weather.yahoo.co.jp/weather/jp/13/4410/13123.html"
@@ -49,6 +54,33 @@ def make_entry(*, version: int = 1) -> MockConfigEntry:
             CONF_ENTITY_UNIQUE_ID: "13123",
         },
     )
+
+
+@pytest.mark.asyncio
+async def test_bundled_dashboard_assets(
+    hass: HomeAssistant, hass_client_no_auth: ClientSessionGenerator
+) -> None:
+    """Expose only the bundled files at a cache-free, version-independent URL."""
+    assert await async_setup_component(hass, DOMAIN, {})
+    client = await hass_client_no_auth()
+
+    script = await client.get(f"{DASHBOARD_URL}/yahoo-weather-card.js")
+    assert script.status == 200
+    assert script.content_type in {"application/javascript", "text/javascript"}
+    assert script.headers["Cache-Control"] == "no-store"
+    assert "yahoo-weather-card-i18n" in await script.text()
+
+    for language in ("en", "ja", "zh"):
+        pack = await client.get(
+            f"{DASHBOARD_URL}/yahoo-weather-card-i18n/{language}.json"
+        )
+        assert pack.status == 200
+        assert pack.headers["Cache-Control"] == "no-store"
+        assert (await pack.json())["tabAliases"]["hourly"]
+
+    for path in ("manifest.json", "yahoo-weather-card-i18n/xxx.json"):
+        response = await client.get(f"{DASHBOARD_URL}/{path}")
+        assert response.status == 404
 
 
 @pytest.mark.asyncio

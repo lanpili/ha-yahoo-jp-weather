@@ -20,6 +20,7 @@ from .const import (
     DOMAIN,
 )
 from .coordinator import YahooJapanWeatherCoordinator
+from .frontend import YahooWeatherDashboardView
 from .regions import parse_location_url, validate_municipality_url
 
 type YahooConfigEntry = ConfigEntry[YahooJapanWeatherCoordinator]
@@ -47,7 +48,8 @@ CONFIG_SCHEMA = vol.Schema(
 
 
 async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
-    """Import the optional YAML bootstrap into a config entry."""
+    """Register bundled assets and import the optional YAML configuration."""
+    hass.http.register_view(YahooWeatherDashboardView)
     if DOMAIN in config:
         hass.async_create_task(
             hass.config_entries.flow.async_init(
