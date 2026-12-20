@@ -9,7 +9,13 @@ from custom_components.yahoo_jp_weather.parser import map_condition, parse_weath
 
 class ConditionMappingTests(unittest.TestCase):
     def test_sleet(self) -> None:
-        for text, code in (("みぞれ", "52"), ("霙", None), ("曇時々みぞれ", None), ("", 52)):
+        cases: list[tuple[str, str | int | None]] = [
+            ("みぞれ", "52"),
+            ("霙", None),
+            ("曇時々みぞれ", None),
+            ("", 52),
+        ]
+        for text, code in cases:
             with self.subTest(text=text, code=code):
                 self.assertEqual(map_condition(text, code), "snowy-rainy")
 
