@@ -596,6 +596,10 @@ function addNativeWeatherProbabilities(roots = collectYahooWeatherRoots()) {
       const style = document.createElement("style");
       style.id = "yahoo-hourly-adaptive-style";
       style.textContent = `
+        /* Keep the forecast tabs and the entity's attribution metadata. */
+        :host > div.section, :host > .attribution {
+          display: none !important;
+        }
         :host(.yahoo-hourly-mode) .forecast {
           justify-content: flex-start !important;
           mask-image: none !important;

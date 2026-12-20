@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.4
+
+- Map Yahoo sleet (みぞれ, 霙 or code 52) to `snowy-rainy` so current conditions and forecasts show the correct icon.
+- Hide the redundant forecast heading and attribution row in the optional Yahoo weather details enhancement without removing attribution metadata.
+
 ## 1.4.3
 
 - Bundle the optional dashboard enhancement and all language packs in the HACS installation. The fixed JavaScript resource URL is `/yahoo_jp_weather/dashboard/yahoo-weather-card.js`.

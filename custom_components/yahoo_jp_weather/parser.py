@@ -102,6 +102,8 @@ def map_condition(text: str, weather_code: str | int | None = None) -> str | Non
         return "hail"
     if any(word in normalized for word in ("大雨", "豪雨", "暴雨")):
         return "pouring"
+    if str(weather_code) == "52" or "みぞれ" in normalized or "霙" in normalized:
+        return "snowy-rainy"
     if "雪" in normalized and "雨" in normalized:
         return "snowy-rainy"
     if "強風" in normalized or "暴風" in normalized:
